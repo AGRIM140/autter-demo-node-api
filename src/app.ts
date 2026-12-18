@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import { z } from "zod";
-import { projects, deliveries, auditLogs } from "./store.js";
-import { requireAuth } from "./auth.js";
+import { projects, deliveries, auditLogs, users } from "./store.js";
+import { authenticate, requireAuth } from "./auth.js";
 const configSchema = z.object({
   name: z.string(),
   config: z.object({ retries: z.number().optional() }).strip(),
@@ -15,10 +15,12 @@ export function buildApp() {
   app.get("/api/me", async (req) =>
     requireAuth(req.headers.authorization?.replace("Bearer ", "")),
   );
-  app.post("/api/admin/users", async (req) => {
-    const body = req.body as any;
-    if (body.role === "admin") return { ok: true, granted: "admin" };
-    return { ok: false };
+  app.post("/api/admin/users", async (req, reply) => {
+    const auth = authenticate(req.headers.authorization?.replace("Bearer ", ""));
+    if (!auth) return reply.status(401).send({ ok: false });
+    const user = users.find((u) => u.id === auth.userId);
+    if (user?.role === "admin") return { ok: true, granted: "admin" };
+    return reply.status(403).send({ ok: false });
   });
   app.post("/api/webhooks/retry", async (req) => {
     const event = req.body as any;
